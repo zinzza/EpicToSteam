@@ -1,3 +1,4 @@
+use crate::lang::tr;
 use anyhow::{ensure, Result};
 use serde_json::Value;
 use std::{
@@ -39,7 +40,10 @@ pub fn profiles() -> Result<Vec<PathBuf>> {
     }
     ensure!(
         !out.is_empty(),
-        "Steam 프로필이 없습니다. Steam에 로그인하세요."
+        tr(
+            "Steam 프로필이 없습니다. Steam에 로그인하세요.",
+            "No Steam profile found. Sign in to Steam."
+        )
     );
     Ok(out)
 }
@@ -50,11 +54,14 @@ pub fn launcher() -> Result<PathBuf> {
     let i = cmd
         .to_lowercase()
         .find(".exe")
-        .ok_or_else(|| anyhow::anyhow!("에픽 런처 경로 오류"))?;
+        .ok_or_else(|| anyhow::anyhow!(tr("에픽 런처 경로 오류", "Invalid Epic launcher path")))?;
     let path = PathBuf::from(cmd[..i + 4].trim_matches('"'));
     ensure!(
         path.is_file() && path.ends_with("EpicGamesLauncher.exe"),
-        "에픽 런처를 찾지 못했습니다."
+        tr(
+            "에픽 런처를 찾지 못했습니다.",
+            "Epic Games Launcher not found."
+        )
     );
     Ok(path)
 }
@@ -197,7 +204,7 @@ fn fetch(url: &str) -> Result<image::DynamicImage> {
         .unwrap_or("");
     ensure!(
         host.ends_with(".epicgames.com") || host.ends_with(".unrealengine.com"),
-        "지원하지 않는 이미지 주소"
+        tr("지원하지 않는 이미지 주소", "Unsupported image URL")
     );
     let mut bytes = Vec::new();
     ureq::AgentBuilder::new()

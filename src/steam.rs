@@ -1,3 +1,4 @@
+use crate::lang::tr;
 use crate::library::{self, Game, SUFFIX};
 use anyhow::{ensure, Context, Result};
 use std::{fs, io::Write, os::windows::process::CommandExt, path::Path, process::Command};
@@ -13,10 +14,10 @@ pub enum Status {
 impl Status {
     pub fn label(self) -> &'static str {
         match self {
-            Self::New => "미등록",
-            Self::Managed => "등록됨",
-            Self::Existing => "등록됨 · 기존",
-            Self::Conflict => "확인 필요",
+            Self::New => tr("미등록", "Not added"),
+            Self::Managed => tr("등록됨", "In Steam"),
+            Self::Existing => tr("등록됨 · 기존", "In Steam · Existing shortcut"),
+            Self::Conflict => tr("확인 필요", "Review needed"),
         }
     }
 }
@@ -30,16 +31,21 @@ pub struct Entry {
     owned: bool,
 }
 fn take<'a>(b: &mut &'a [u8], n: usize) -> Result<&'a [u8]> {
-    let (head, tail) = b.split_at_checked(n).context("잘린 Steam 파일")?;
+    let (head, tail) = b
+        .split_at_checked(n)
+        .context(tr("잘린 Steam 파일", "Incomplete Steam file"))?;
     *b = tail;
     Ok(head)
 }
 fn string(b: &mut &[u8]) -> Result<String> {
-    let n = b.iter().position(|v| *v == 0).context("문자열 끝 누락")?;
+    let n = b
+        .iter()
+        .position(|v| *v == 0)
+        .context(tr("문자열 끝 누락", "Unterminated string"))?;
     Ok(String::from_utf8_lossy(&take(b, n + 1)?[..n]).into_owned())
 }
 fn object(b: &mut &[u8], e: &mut Entry, depth: u8, tags: bool) -> Result<()> {
-    ensure!(depth < 16, "VDF 중첩 오류");
+    ensure!(depth < 16, tr("VDF 중첩 오류", "Invalid VDF nesting"));
     loop {
         let t = take(b, 1)?[0];
         if t == 8 {
@@ -71,15 +77,26 @@ fn object(b: &mut &[u8], e: &mut Entry, depth: u8, tags: bool) -> Result<()> {
             7 | 10 => {
                 take(b, 8)?;
             }
-            _ => anyhow::bail!("지원하지 않는 Steam 데이터 형식 {t}"),
+            _ => anyhow::bail!(
+                "{} {t}",
+                tr(
+                    "지원하지 않는 Steam 데이터 형식",
+                    "Unsupported Steam data type"
+                )
+            ),
         }
     }
 }
 fn parse(bytes: &[u8]) -> Result<Vec<Entry>> {
-    let mut b = bytes.strip_prefix(HEAD).context("Steam 파일 헤더 오류")?;
+    let mut b = bytes
+        .strip_prefix(HEAD)
+        .context(tr("Steam 파일 헤더 오류", "Invalid Steam file header"))?;
     let mut entries = vec![];
     while b != [8, 8] {
-        ensure!(take(&mut b, 1)? == [0], "Steam 바로가기 형식 오류");
+        ensure!(
+            take(&mut b, 1)? == [0],
+            tr("Steam 바로가기 형식 오류", "Invalid Steam shortcut format")
+        );
         string(&mut b)?.parse::<usize>()?;
         let before = b;
         let mut e = Entry::default();
@@ -159,7 +176,10 @@ fn make(g: &Game, launcher: &Path, id: u32) -> Result<Entry> {
             "StartDir",
             format!(
                 "\"{}\"",
-                launcher.parent().context("런처 경로 오류")?.display()
+                launcher
+                    .parent()
+                    .context(tr("런처 경로 오류", "Invalid launcher path"))?
+                    .display()
             ),
         ),
         ("icon", g.exe.display().to_string()),
@@ -168,7 +188,10 @@ fn make(g: &Game, launcher: &Path, id: u32) -> Result<Entry> {
         ("DevkitGameID", String::new()),
         ("FlatpakAppID", String::new()),
     ] {
-        ensure!(!v.contains('\0'), "잘못된 게임 정보");
+        ensure!(
+            !v.contains('\0'),
+            tr("잘못된 게임 정보", "Invalid game data")
+        );
         body.extend(format!("\x01{k}\0{v}\0").as_bytes());
     }
     body.extend(b"\0tags\0\x010\0EpicToSteam\0\x08\x08");
@@ -179,8 +202,11 @@ fn make(g: &Game, launcher: &Path, id: u32) -> Result<Entry> {
 }
 fn stopped() -> Result<()> {
     let out = Command::new(
-        std::path::PathBuf::from(std::env::var_os("SystemRoot").context("Windows 경로 오류")?)
-            .join("System32/tasklist.exe"),
+        std::path::PathBuf::from(
+            std::env::var_os("SystemRoot")
+                .context(tr("Windows 경로 오류", "Invalid Windows path"))?,
+        )
+        .join("System32/tasklist.exe"),
     )
     .args(["/FI", "IMAGENAME eq steam.exe", "/FO", "CSV", "/NH"])
     .creation_flags(0x08000000)
@@ -190,7 +216,10 @@ fn stopped() -> Result<()> {
             && !String::from_utf8_lossy(&out.stdout)
                 .to_lowercase()
                 .contains("\"steam.exe\""),
-        "Steam 메뉴에서 Steam 종료를 선택한 후 다시 시도하세요."
+        tr(
+            "Steam 메뉴에서 Steam 종료를 선택한 후 다시 시도하세요.",
+            "Choose Exit from the Steam menu, then try again."
+        )
     );
     Ok(())
 }
@@ -198,7 +227,7 @@ pub fn apply(dir: &Path, games: &[Game], remove: bool) -> Result<usize> {
     let account = dir
         .parent()
         .and_then(Path::file_name)
-        .context("프로필 오류")?;
+        .context(tr("프로필 오류", "Invalid Steam profile"))?;
     let root = library::home().join("backups").join(account);
     change(dir, games, remove, &root, &library::launcher()?, stopped)
 }
@@ -227,12 +256,15 @@ fn change(
         if remove {
             ensure!(
                 state == Status::Managed,
-                "해제할 수 없는 게임입니다. 새로고침하세요."
+                tr(
+                    "해제할 수 없는 게임입니다. 새로고침하세요.",
+                    "Cannot remove this game. Refresh and try again."
+                )
             );
             let index = entries
                 .iter()
                 .position(|e| e.owned && e.uri == g.uri)
-                .context("등록 기록 없음")?;
+                .context(tr("등록 기록 없음", "Shortcut not found"))?;
             let id = entries.remove(index).id;
             for suffix in SUFFIX {
                 let name = format!("{id}{suffix}.png");
@@ -247,7 +279,10 @@ fn change(
         } else {
             ensure!(
                 state == Status::New && g.exe.is_file(),
-                "설치 또는 등록 상태가 바뀌었습니다. 새로고침하세요."
+                tr(
+                    "설치 또는 등록 상태가 바뀌었습니다. 새로고침하세요.",
+                    "Installation or shortcut changed. Refresh and try again."
+                )
             );
             let mut id =
                 crc32fast::hash(format!("\"{}\"{}", launcher.display(), g.title).as_bytes())
@@ -289,7 +324,10 @@ fn change(
     let mut removed = vec![];
     let result = (|| -> Result<()> {
         guard()?;
-        ensure!(snapshot(dir)? == original, "Steam 파일 변경 감지");
+        ensure!(
+            snapshot(dir)? == original,
+            tr("Steam 파일 변경 감지", "Steam file changed")
+        );
         for (name, data) in &additions {
             let p = grid.join(name);
             let mut f = fs::File::create_new(&p)?;
@@ -299,12 +337,18 @@ fn change(
         }
         for (name, data) in &deletions {
             let p = grid.join(name);
-            ensure!(fs::read(&p)? == *data, "이미지 변경 감지");
+            ensure!(
+                fs::read(&p)? == *data,
+                tr("이미지 변경 감지", "Artwork changed")
+            );
             fs::write(backup.join(name), data)?;
             fs::remove_file(&p)?;
             removed.push(name);
         }
-        ensure!(snapshot(dir)? == original, "Steam 파일 변경 감지");
+        ensure!(
+            snapshot(dir)? == original,
+            tr("Steam 파일 변경 감지", "Steam file changed")
+        );
         staged.persist(dir.join("shortcuts.vdf"))?;
         Ok(())
     })();
@@ -315,7 +359,11 @@ fn change(
         for name in removed {
             let _ = fs::copy(backup.join(name), grid.join(name));
         }
-        return Err(err.context(format!("백업 위치 {}", backup.display())));
+        return Err(err.context(format!(
+            "{} {}",
+            tr("백업 위치", "Backup folder"),
+            backup.display()
+        )));
     }
     Ok(additions.len())
 }

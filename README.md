@@ -1,6 +1,10 @@
 # EpicToSteam
 
-Windows에서 에픽 게임을 선택해 Steam 외부 게임으로 일괄 등록하고 관리하는 한국어 Rust 앱입니다. Android TV의 Steam Link에서 PC 라이브러리를 이용하는 환경을 목표로 합니다. 현재 첫 검증판이며 게임별 인증, 화면 전환과 컨트롤러 호환성은 다를 수 있습니다.
+Windows에서 에픽 게임을 선택해 Steam 외부 게임으로 일괄 등록하고 관리하는 한국어와 영어를 지원하는 Rust 앱입니다. Android TV의 Steam Link에서 PC 라이브러리를 이용하는 환경을 목표로 합니다. 현재 첫 검증판이며 게임별 인증, 화면 전환과 컨트롤러 호환성은 다를 수 있습니다.
+
+앱을 시작할 때 Windows 표시 언어가 한국어이면 한국어로, 다른 언어이면 영어로 표시합니다. 하단의 선택 개수와 작업 버튼 사이에서 작업 결과를 확인할 수 있습니다. 오류는 붉은색으로 표시되며 긴 메시지에 마우스를 올리면 전체 내용이 보입니다.
+
+The app uses Korean when the Windows display language is Korean and English otherwise. Select games, exit Steam completely, and choose **Add to Steam**. Restart Steam after adding or removing shortcuts. Hover over a red error message in the bottom bar to read the full details.
 
 ## 사용 방법
 

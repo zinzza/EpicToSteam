@@ -1,7 +1,9 @@
 #![windows_subsystem = "windows"]
+mod lang;
 mod library;
 mod steam;
 use eframe::egui::*;
+use lang::tr;
 use library::Game;
 use std::{
     path::PathBuf,
@@ -158,6 +160,36 @@ impl Row {
     }
 }
 
+enum Notice {
+    Info(String),
+    Success(String),
+    Error(String),
+}
+impl Notice {
+    fn paint(&self, ui: &mut Ui) {
+        let (message, color) = match self {
+            Self::Info(s) => (s, DIM),
+            Self::Success(s) => (s, ACCENT),
+            Self::Error(s) => (s, Color32::from_rgb(255, 135, 140)),
+        };
+        // Keep both controls reachable even when an OS error contains a very long path.
+        let width = ui.available_width().max(1.);
+        let (rect, response) = ui.allocate_exact_size(vec2(width, 39.), Sense::hover());
+        let mut job = text::LayoutJob::simple(
+            message.clone(),
+            FontId::proportional(13.),
+            color,
+            (width - 12.).max(1.),
+        );
+        job.wrap.max_rows = 2;
+        job.halign = Align::Center;
+        let galley = ui.painter().layout_job(job);
+        let pos = rect.center() - galley.rect.center().to_vec2();
+        ui.painter_at(rect).galley(pos, galley, color);
+        response.on_hover_text(message);
+    }
+}
+
 type Art = (usize, Game, Option<ColorImage>);
 #[derive(Default)]
 struct App {
@@ -168,7 +200,7 @@ struct App {
     filter: usize,
     remove: bool,
     confirm: bool,
-    msg: String,
+    notice: Option<Notice>,
     rx: Option<Receiver<Art>>,
 }
 fn button(ui: &mut Ui, label: &str, on: bool) -> Response {
@@ -184,11 +216,14 @@ fn button(ui: &mut Ui, label: &str, on: bool) -> Response {
 }
 impl App {
     fn refresh(&mut self, ctx: &Context) {
-        self.msg.clear();
+        self.notice = None;
         self.rows.clear();
         self.rx = None;
         if let Err(e) = self.load(ctx) {
-            self.msg = format!("불러오기 실패 · {e:#}");
+            self.notice = Some(Notice::Error(format!(
+                "{} · {e:#}",
+                tr("불러오기 실패", "Load failed")
+            )));
         }
     }
     fn load(&mut self, ctx: &Context) -> anyhow::Result<()> {
@@ -200,7 +235,9 @@ impl App {
             .position(|p| Some(p) == prev.as_ref())
             .or((self.profiles.len() == 1).then_some(0));
         let Some(i) = self.profile else {
-            self.msg = "Steam 프로필을 선택하세요".into();
+            self.notice = Some(Notice::Info(
+                tr("Steam 프로필을 선택하세요", "Select a Steam profile").into(),
+            ));
             return Ok(());
         };
         let entries = steam::read(&self.profiles[i])?;
@@ -276,9 +313,9 @@ impl App {
         }
         let remove = self.remove;
         let action = if remove {
-            "등록 해제"
+            tr("등록 해제", "Remove from Steam")
         } else {
-            "Steam에 등록"
+            tr("Steam에 등록", "Add to Steam")
         };
         let accent = if remove { REMOVE } else { ACCENT };
         let chosen = self.rows.iter().filter(|r| r.checked).count();
@@ -304,7 +341,7 @@ impl App {
                     }
                     ui.label(RichText::new("EpicToSteam").size(21.).strong());
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if button(ui, "새로고침", false).clicked() {
+                        if button(ui, tr("새로고침", "Refresh"), false).clicked() {
                             self.refresh(ctx)
                         }
                         let old = self.profile;
@@ -317,7 +354,7 @@ impl App {
                         ComboBox::from_id_salt("account")
                             .selected_text(
                                 old.map(|i| account(&self.profiles[i]))
-                                    .unwrap_or("Steam 프로필".into()),
+                                    .unwrap_or(tr("Steam 프로필", "Steam profile").into()),
                             )
                             .show_ui(ui, |ui| {
                                 for (i, p) in self.profiles.iter().enumerate() {
@@ -342,12 +379,22 @@ impl App {
                     let can = |r: &Row| r.enabled(remove) && visible(r, filter);
                     let mut all =
                         chosen > 0 && self.rows.iter().filter(|r| can(r)).all(|r| r.checked);
-                    if ui.checkbox(&mut all, "전체 선택").changed() {
+                    if ui
+                        .checkbox(&mut all, tr("전체 선택", "Select all"))
+                        .changed()
+                    {
                         for r in &mut self.rows {
                             r.checked = can(r) && all
                         }
                     }
-                    ui.label(RichText::new(format!("{chosen}개 선택")).color(accent));
+                    ui.label(
+                        RichText::new(if lang::ko() {
+                            format!("{chosen}개 선택")
+                        } else {
+                            format!("{chosen} selected")
+                        })
+                        .color(accent),
+                    );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui
                             .add_enabled(
@@ -361,9 +408,12 @@ impl App {
                         {
                             self.confirm = true
                         }
-                        if self.rx.is_some() {
+                        if let Some(notice) = &self.notice {
+                            notice.paint(ui);
+                        } else if self.rx.is_some() {
                             ui.spinner();
-                            ui.label(RichText::new("이미지 준비 중").color(DIM));
+                            Notice::Info(tr("이미지 준비 중", "Preparing artwork").into())
+                                .paint(ui);
                         }
                     });
                 });
@@ -377,18 +427,33 @@ impl App {
                     .filter(|r| matches!(r.state, Status::Managed | Status::Existing))
                     .count();
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("내 라이브러리").size(27.).strong());
                     ui.label(
-                        RichText::new(format!(
-                            "  설치 {}   /   등록 {registered}",
-                            self.rows.len()
-                        ))
+                        RichText::new(tr("내 라이브러리", "My library"))
+                            .size(27.)
+                            .strong(),
+                    );
+                    ui.label(
+                        RichText::new(if lang::ko() {
+                            format!("  설치 {}   /   등록 {registered}", self.rows.len())
+                        } else {
+                            format!(
+                                "  {} installed   /   {registered} in Steam",
+                                self.rows.len()
+                            )
+                        })
                         .color(DIM),
                     );
                 });
                 ui.add_space(6.);
                 ui.horizontal(|ui| {
-                    for (i, label) in ["전체", "미등록", "등록됨"].iter().enumerate() {
+                    for (i, label) in [
+                        tr("전체", "All"),
+                        tr("미등록", "Not added"),
+                        tr("등록됨", "In Steam"),
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
                         if button(ui, label, self.filter == i).clicked() {
                             self.filter = i;
                             self.remove = false;
@@ -399,9 +464,9 @@ impl App {
                         && button(
                             ui,
                             if self.remove {
-                                "해제 취소"
+                                tr("해제 취소", "Cancel removal")
                             } else {
-                                "등록 해제 모드"
+                                tr("등록 해제 모드", "Remove shortcuts")
                             },
                             self.remove,
                         )
@@ -411,17 +476,14 @@ impl App {
                         self.clear();
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if button(ui, "목록", self.list).clicked() {
+                        if button(ui, tr("목록", "List"), self.list).clicked() {
                             self.list = true
                         }
-                        if button(ui, "타일", !self.list).clicked() {
+                        if button(ui, tr("타일", "Grid"), !self.list).clicked() {
                             self.list = false
                         }
                     });
                 });
-                if !self.msg.is_empty() {
-                    ui.colored_label(ACCENT, &self.msg);
-                }
                 ui.add_space(7.);
                 ScrollArea::vertical()
                     .auto_shrink([false, false])
@@ -443,7 +505,10 @@ impl App {
                             ui.vertical_centered(|ui| {
                                 ui.colored_label(
                                     DIM,
-                                    "표시할 게임이 없습니다. 설치 상태와 필터를 확인하세요.",
+                                    tr(
+                                        "표시할 게임이 없습니다. 설치 상태와 필터를 확인하세요.",
+                                        "No games to show. Check your installations and filters.",
+                                    ),
                                 );
                             });
                         }
@@ -478,9 +543,9 @@ impl App {
                     steam_badge(ui.painter(), icon.center());
                     ui.label(
                         RichText::new(if remove {
-                            "Steam 등록 해제"
+                            tr("Steam 등록 해제", "Remove from Steam")
                         } else {
-                            "Steam 라이브러리에 추가"
+                            tr("Steam 라이브러리에 추가", "Add to Steam library")
                         })
                         .color(WHITE)
                         .size(22.)
@@ -537,15 +602,24 @@ impl App {
                     });
                 ui.add_space(7.);
                 ui.label(
-                    RichText::new("Steam을 완전히 종료한 뒤 진행해 주세요.")
-                        .size(15.)
-                        .color(WHITE),
+                    RichText::new(tr(
+                        "Steam을 완전히 종료한 뒤 진행해 주세요.",
+                        "Exit Steam completely before continuing.",
+                    ))
+                    .size(15.)
+                    .color(WHITE),
                 );
                 ui.label(
                     RichText::new(if remove {
-                        "게임과 저장 데이터는 그대로 유지됩니다."
+                        tr(
+                            "게임과 저장 데이터는 그대로 유지됩니다.",
+                            "Your games and save files will be kept.",
+                        )
                     } else {
-                        "변경 전에 기존 바로가기 목록을 자동으로 백업합니다."
+                        tr(
+                            "변경 전에 기존 바로가기 목록을 자동으로 백업합니다.",
+                            "Your shortcuts will be backed up before any changes.",
+                        )
                     })
                     .size(14.)
                     .color(DIM),
@@ -555,15 +629,23 @@ impl App {
                     let cancel = ui
                         .add_sized(
                             [126., 44.],
-                            Button::new(RichText::new("취소").size(15.).color(WHITE))
+                            Button::new(RichText::new(tr("취소", "Cancel")).size(15.).color(WHITE))
                                 .fill(Color32::from_rgb(45, 53, 72))
                                 .corner_radius(10.),
                         )
                         .clicked();
                     let label = if remove {
-                        format!("{chosen}개 등록 해제")
+                        if lang::ko() {
+                            format!("{chosen}개 등록 해제")
+                        } else {
+                            format!("Remove {}", lang::games(chosen))
+                        }
                     } else {
-                        format!("{chosen}개 게임 추가")
+                        if lang::ko() {
+                            format!("{chosen}개 게임 추가")
+                        } else {
+                            format!("Add {}", lang::games(chosen))
+                        }
                     };
                     let apply = ui
                         .add_sized(
@@ -595,15 +677,16 @@ impl App {
         match steam::apply(&self.profiles[index], &games, remove) {
             Ok(n) => {
                 self.refresh(ctx);
-                if self.msg.is_empty() {
-                    self.msg = if remove {
-                        format!("{chosen}개 해제 완료")
-                    } else {
-                        format!("{chosen}개 등록 완료  ·  이미지 {n}/{}장 및 실행 파일 아이콘 연결  ·  Steam을 다시 실행하세요",chosen*4)
-                    };
+                if self.notice.is_none() {
+                    self.notice = Some(Notice::Success(lang::complete(remove, chosen, n)));
                 }
             }
-            Err(e) => self.msg = format!("작업 보류 · {e:#}"),
+            Err(e) => {
+                self.notice = Some(Notice::Error(format!(
+                    "{} · {e:#}",
+                    tr("작업 보류", "Action blocked")
+                )))
+            }
         }
     }
 }
@@ -744,6 +827,83 @@ mod gui_tests {
     }
     #[test]
     fn views_and_cancel() {
+        for korean in [true, false] {
+            lang::TEST_LANG.set(Some(korean));
+            check_flow();
+        }
+        lang::TEST_LANG.set(None);
+    }
+
+    #[test]
+    fn footer_layout_and_language() {
+        for korean in [true, false] {
+            lang::TEST_LANG.set(Some(korean));
+            let ctx = Context::default();
+            configure(&ctx);
+            let mut app = App::default();
+            let count = if korean { "0개 선택" } else { "0 selected" };
+            let action = if korean {
+                "Steam에 등록"
+            } else {
+                "Add to Steam"
+            };
+            for w in [780., 1060.] {
+                for error in [true, false] {
+                    let message = if error {
+                        format!("{} {}", tr("작업 보류", "Action blocked"), "a".repeat(500))
+                    } else {
+                        lang::complete(false, 1, 4)
+                    };
+                    app.notice = Some(if error {
+                        Notice::Error(message.clone())
+                    } else {
+                        Notice::Success(message.clone())
+                    });
+                    let mut draw = || {
+                        ctx.run(
+                            RawInput {
+                                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(w, 560.))),
+                                ..Default::default()
+                            },
+                            |ctx| app.show(ctx),
+                        )
+                    };
+                    draw();
+                    let out = draw();
+                    let find = |value: &str| {
+                        out.shapes
+                            .iter()
+                            .find_map(|shape| match &shape.shape {
+                                Shape::Text(t) if t.galley.text() == value => Some(t),
+                                _ => None,
+                            })
+                            .unwrap_or_else(|| panic!("missing {value}"))
+                    };
+                    let label = find(&message);
+                    let bounds = label.galley.rect.translate(label.pos.to_vec2());
+                    assert!(bounds.left() > find(count).visual_bounding_rect().right());
+                    assert!(bounds.right() < find(action).visual_bounding_rect().left());
+                    assert!(bounds.top() > 480. && bounds.bottom() <= 560.);
+                    assert!(label.galley.rows.len() <= 2);
+                    assert_eq!(label.galley.elided, error);
+                    assert_eq!(
+                        label.galley.job.sections[0].format.color,
+                        if error {
+                            Color32::from_rgb(255, 135, 140)
+                        } else {
+                            ACCENT
+                        }
+                    );
+                    if !korean {
+                        assert!(out.shapes.iter().all(|s|!matches!(&s.shape,Shape::Text(t) if t.galley.text().chars().any(|c|('가'..='힣').contains(&c)))));
+                    }
+                }
+            }
+        }
+        lang::TEST_LANG.set(None);
+    }
+
+    fn check_flow() {
         let ctx = Context::default();
         configure(&ctx);
         let mut app = App::default();
@@ -764,22 +924,33 @@ mod gui_tests {
         }
         click(&mut app, &ctx, "Alpha");
         assert!(app.rows[0].checked);
-        click(&mut app, &ctx, "목록");
+        click(&mut app, &ctx, tr("목록", "List"));
         assert!(app.list && app.rows[0].checked);
         click(&mut app, &ctx, "Beta");
         assert!(!app.rows[1].checked);
-        click(&mut app, &ctx, "Steam에 등록");
+        click(&mut app, &ctx, tr("Steam에 등록", "Add to Steam"));
         assert!(app.confirm);
-        click(&mut app, &ctx, "취소");
+        frame(&mut app, &ctx, vec![]);
+        let screen = frame(&mut app, &ctx, vec![]);
+        let heading = if lang::ko() {
+            "Steam 라이브러리에 추가"
+        } else {
+            "Add to Steam library"
+        };
+        assert!(screen
+            .shapes
+            .iter()
+            .any(|s| matches!(&s.shape,Shape::Text(t) if t.galley.text()==heading)));
+        click(&mut app, &ctx, tr("취소", "Cancel"));
         assert!(!app.confirm);
-        click(&mut app, &ctx, "등록됨");
+        click(&mut app, &ctx, tr("등록됨", "In Steam"));
         assert_eq!(app.filter, 2);
-        click(&mut app, &ctx, "등록 해제 모드");
+        click(&mut app, &ctx, tr("등록 해제 모드", "Remove shortcuts"));
         click(&mut app, &ctx, "Beta");
         assert!(app.rows[1].checked);
         click(&mut app, &ctx, "Gamma");
         assert!(!app.rows[2].checked);
-        click(&mut app, &ctx, "타일");
+        click(&mut app, &ctx, tr("타일", "Grid"));
         assert!(!app.list);
     }
 }
