@@ -19,3 +19,9 @@ ureq="2.12"
 
 tempfile="3"
 windows-sys = { version = "0.61", features = ["Win32_Globalization"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+strip = "symbols"

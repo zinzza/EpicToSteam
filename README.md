@@ -1,37 +1,45 @@
+<div align="center">
+
 # EpicToSteam
 
-Windows에서 에픽 게임을 선택해 Steam 외부 게임으로 일괄 등록하고 관리하는 한국어와 영어를 지원하는 Rust 앱입니다. Android TV의 Steam Link에서 PC 라이브러리를 이용하는 환경을 목표로 합니다. 현재 첫 검증판이며 게임별 인증, 화면 전환과 컨트롤러 호환성은 다를 수 있습니다.
+**에픽 게임을 Steam에 담고, 거실 TV에서 즐기세요.**
 
-앱을 시작할 때 Windows 표시 언어가 한국어이면 한국어로, 다른 언어이면 영어로 표시합니다. 하단의 선택 개수와 작업 버튼 사이에서 작업 결과를 확인할 수 있습니다. 오류는 붉은색으로 표시되며 긴 메시지에 마우스를 올리면 전체 내용이 보입니다.
+Add installed Epic games to Steam and play from the couch with Steam Link.
 
-The app uses Korean when the Windows display language is Korean and English otherwise. Select games and choose **Add to Steam**. If Steam is running, you must approve exiting Steam before any changes. Cancel to leave Steam and your library untouched. Restarting Steam afterwards is optional. Hover over a red error message in the bottom bar to read the full details.
+[**Windows x64 다운로드 · Download**](https://github.com/zinzza/EpicToSteam/releases/latest/download/EpicToSteam.exe)　·　[릴리스 / Releases](https://github.com/zinzza/EpicToSteam/releases/latest)　·　[SHA-256](https://github.com/zinzza/EpicToSteam/releases/latest/download/SHA256SUMS.txt)
 
-## 사용 방법
+[![게임을 선택하는 EpicToSteam 데모 화면 · 15초 소개 영상 다운로드](https://github.com/zinzza/EpicToSteam/releases/download/v0.1/EpicToSteam-preview.jpg)](https://github.com/zinzza/EpicToSteam/releases/download/v0.1/EpicToSteam-15s.mp4)
 
-1. PC에서 에픽 런처와 Steam에 로그인한 뒤 게임 설치를 완료합니다. EpicToSteam을 열어 Steam 프로필을 확인합니다.
-2. 타일이나 목록에서 게임을 선택합니다. 파란 Steam 아이콘은 이미 등록된 항목입니다. 마우스를 올리면 상세 상태를 볼 수 있습니다.
-3. 이미지 준비가 끝나면 ‘Steam에 등록’을 누르고 대상 게임을 확인합니다. Steam이 열려 있으면 종료 여부를 묻습니다. 동의할 때만 ‘Steam 종료 후 등록’을 누르세요. 취소하거나 Esc를 누르면 Steam과 라이브러리는 그대로 유지됩니다.
-4. ‘작업 후 Steam 다시 실행’은 기본으로 선택됩니다. 처음부터 Steam이 꺼져 있거나 재실행을 해제했다면 나중에 직접 실행합니다. 거실 Steam Link에서 라이브러리를 열어 실행합니다.
-5. 해제할 때는 ‘등록됨 → 등록 해제 모드’를 사용합니다. 이 앱이 등록한 게임의 바로가기와 변경되지 않은 관리 이미지만 정리합니다.
+[▶ 15초 소개 영상 · MP4](https://github.com/zinzza/EpicToSteam/releases/download/v0.1/EpicToSteam-15s.mp4)　·　[한국어 매뉴얼](docs/manual-ko.md)　·　[English guide](docs/manual-en.md)
 
-해제할 때도 같은 방식으로 동의를 받습니다. 정상 종료를 최대 60초 기다리며 종료를 확인하지 못하면 강제 종료와 파일 변경 없이 중단합니다. 기존 수동 등록과 이름 충돌은 중복 방지를 위해 선택할 수 없습니다. 캐시 및 백업은 %LOCALAPPDATA%\EpicToSteam 아래에 저장합니다. 자세한 내용은 [연동 문서](docs/연동.md)를 참고하세요.
+</div>
 
-## Windows에서 빌드 및 검증
+## PC에서 한 번 등록하면 됩니다
 
-Rust MSVC 툴체인과 Visual Studio C++ 빌드 도구가 필요합니다.
+EpicToSteam은 Windows PC에 설치된 에픽 게임을 찾아 **Steam 외부 게임 바로가기**로 추가합니다. 거실에서는 기존 Steam Link 앱으로 PC에 연결하세요. 게임 설치와 업데이트, 계정 인증은 계속 에픽 런처가 담당합니다.
 
-~~~powershell
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-cargo build --release
-.\target\release\EpicToSteam.exe
-~~~
+1. **다운로드**　위 링크에서 EpicToSteam.exe를 받아 게임이 설치된 PC에서 실행하세요. 별도 설치 과정이 없습니다.
+2. **선택**　Steam 프로필을 확인하고 타일이나 목록에서 게임을 고르세요. 파란 Steam 아이콘이 있는 게임은 이미 등록돼 있습니다.
+3. **등록**　**Steam에 등록**을 누르세요. Steam이 켜져 있다면 종료에 동의해야 진행됩니다. 취소하면 아무것도 변경하지 않습니다.
+4. **플레이**　Steam을 다시 열고 라이브러리를 확인하세요. TV에서 Steam Link로 같은 PC에 연결해 게임을 실행하세요.
 
-로컬 설치 검사는 선택 사항입니다. 설치된 에픽 게임과 Steam 프로필, 런처가 있어야 합니다. 네 종류의 이미지가 모두 제공되는 환경에서만 전체 이미지 검사가 통과합니다. 에픽 CDN을 사용하며 앱 캐시에만 이미지를 저장합니다.
+| 기능 | 동작 |
+| --- | --- |
+| 라이브러리 정리 | 여러 게임을 함께 선택하고 기존 바로가기와 중복되는 항목을 걸러냅니다. |
+| 게임 이미지 | 세로·가로 표지, 배경, 로고를 준비하고 게임 실행 파일의 아이콘을 연결합니다. 제공되는 이미지는 게임마다 다릅니다. |
+| 등록 해제 | **등록됨 → 등록 해제 모드**에서 이 앱이 만든 바로가기를 지웁니다. 설치 파일과 저장 데이터는 유지됩니다. |
+| 백업 | 변경 전 바로가기 목록을 %LOCALAPPDATA%\EpicToSteam\backups에 보관합니다. |
 
-~~~powershell
-cargo test local_read_only -- --ignored
-~~~
+> **사용 전 확인**　Windows x64, 데스크톱 Steam과 Epic Games Launcher가 필요합니다. 게임별 런처 인증, 스트리밍 및 패드 지원은 다를 수 있습니다. 영상의 라이브러리와 TV 장면은 예시입니다. 공개 실행 파일에는 아직 코드 서명이 없습니다.
 
-[기획과 설계](docs/README.md) · [개발 규칙](docs/Rules/README.md) · [진행 중인 이슈](https://github.com/zinzza/EpicToSteam/issues/1)
+## English
+
+Download the [portable Windows x64 app](https://github.com/zinzza/EpicToSteam/releases/latest/download/EpicToSteam.exe) on your gaming PC. Choose a Steam profile, select installed Epic games, then click **Add to Steam**. If Steam is open, approve the exit request or cancel without changes. Restarting Steam afterwards is optional.
+
+The app adds shortcuts and available artwork. Epic still handles game ownership, installation, updates and sign-in. Steam Link and controller compatibility vary by title. The interface follows your Windows display language, using Korean for Korean Windows and English otherwise. See the [English guide](docs/manual-en.md) for removal, backups and troubleshooting.
+
+## 프로젝트
+
+[기능 설계](docs/README.md) · [빌드 및 배포](docs/release.md) · [이슈](https://github.com/zinzza/EpicToSteam/issues) · [개발 규칙](docs/Rules/README.md)
+
+Independent community project. Not affiliated with Valve or Epic Games. Game artwork and trademarks belong to their respective owners.

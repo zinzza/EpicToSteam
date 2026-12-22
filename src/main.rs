@@ -24,6 +24,11 @@ fn main() -> eframe::Result {
         "EpicToSteam",
         eframe::NativeOptions {
             viewport: ViewportBuilder::default()
+                .with_icon(IconData {
+                    rgba: include_bytes!(concat!(env!("OUT_DIR"), "/icon.rgba")).to_vec(),
+                    width: 64,
+                    height: 64,
+                })
                 .with_inner_size([1060., 720.])
                 .with_min_inner_size([780., 560.]),
             ..Default::default()
