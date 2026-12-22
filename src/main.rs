@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod client;
 mod lang;
 mod library;
 mod steam;
@@ -199,7 +200,10 @@ struct App {
     list: bool,
     filter: usize,
     remove: bool,
-    confirm: bool,
+    prompt: Option<client::Prompt>,
+    pending: Option<Receiver<anyhow::Result<client::Outcome>>>,
+    #[cfg(test)]
+    simulated_pid: Option<u32>,
     notice: Option<Notice>,
     rx: Option<Receiver<Art>>,
 }
@@ -289,7 +293,74 @@ impl App {
             r.checked = false
         }
     }
+    fn ask(&mut self) {
+        #[cfg(not(test))]
+        let pid = client::current();
+        #[cfg(test)]
+        let pid: anyhow::Result<Option<u32>> = Ok(self.simulated_pid);
+        match pid {
+            Ok(pid) => self.prompt = Some(client::Prompt::new(pid)),
+            Err(e) => self.notice = Some(Notice::Error(format!("{e:#}"))),
+        }
+    }
+    fn finish(&mut self, ctx: &Context, result: anyhow::Result<client::Outcome>) {
+        let chosen = self.rows.iter().filter(|r| r.checked).count();
+        let outcome = result.unwrap_or_else(|err| client::Outcome {
+            change: Err(err),
+            restart: None,
+        });
+        let (mut message, mut error) = match outcome.change {
+            Ok(n) => {
+                self.refresh(ctx);
+                (lang::complete(self.remove, chosen, n), false)
+            }
+            Err(e) => (
+                format!("{} · {e:#}", tr("작업 보류", "Action blocked")),
+                true,
+            ),
+        };
+        if !error {
+            if let Some(Notice::Error(e)) = &self.notice {
+                message.push_str(&format!(" · {e}"));
+                error = true;
+            }
+        }
+        if let Some(Err(e)) = outcome.restart {
+            message = format!(
+                "{} · {message} · {e:#}",
+                tr(
+                    "Steam을 다시 실행하지 못했습니다",
+                    "Steam could not restart"
+                )
+            );
+            error = true;
+        }
+        self.notice = Some(if error {
+            Notice::Error(message)
+        } else {
+            Notice::Success(message)
+        });
+    }
     fn show(&mut self, ctx: &Context) {
+        if let Some(rx) = &self.pending {
+            if ctx.input(|i| i.viewport().close_requested()) {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            }
+            let result = match rx.try_recv() {
+                Ok(out) => Some(out),
+                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                Err(_) => Some(Err(anyhow::anyhow!(tr(
+                    "작업이 중단되었습니다. 새로고침하세요.",
+                    "Operation interrupted. Please refresh."
+                )))),
+            };
+            if let Some(out) = result {
+                self.pending = None;
+                self.finish(ctx, out);
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_millis(120));
+            }
+        }
         if let Some(rx) = &self.rx {
             loop {
                 match rx.try_recv() {
@@ -326,6 +397,9 @@ impl App {
                     .inner_margin(Margin::symmetric(28, 18)),
             )
             .show(ctx, |ui| {
+                if self.pending.is_some() {
+                    ui.disable();
+                }
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(34., 34.), Sense::hover());
                     ui.painter().rect_filled(r, 9., ACCENT);
@@ -375,6 +449,9 @@ impl App {
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
+                    if self.pending.is_some() {
+                        ui.disable();
+                    }
                     let filter = self.filter;
                     let can = |r: &Row| r.enabled(remove) && visible(r, filter);
                     let mut all =
@@ -406,7 +483,7 @@ impl App {
                             )
                             .clicked()
                         {
-                            self.confirm = true
+                            self.ask()
                         }
                         if let Some(notice) = &self.notice {
                             notice.paint(ui);
@@ -421,6 +498,9 @@ impl App {
         CentralPanel::default()
             .frame(Frame::new().fill(BG).inner_margin(Margin::symmetric(28, 8)))
             .show(ctx, |ui| {
+                if self.pending.is_some() {
+                    ui.disable();
+                }
                 let registered = self
                     .rows
                     .iter()
@@ -522,11 +602,27 @@ impl App {
                         }
                     });
             });
-        if self.confirm {
-            self.dialog(ctx, chosen, accent);
+        if self.pending.is_some() {
+            Modal::new(Id::new("busy")).show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(tr(
+                        "작업 중입니다. 잠시 기다려 주세요.",
+                        "Working. Please wait.",
+                    ));
+                });
+            });
+        } else if let Some(prompt) = self.prompt {
+            self.dialog(ctx, chosen, accent, prompt);
         }
     }
-    fn dialog(&mut self, ctx: &Context, chosen: usize, accent: Color32) {
+    fn dialog(
+        &mut self,
+        ctx: &Context,
+        chosen: usize,
+        accent: Color32,
+        mut prompt: client::Prompt,
+    ) {
         let remove = self.remove;
         let panel = Frame::new()
             .fill(PANEL)
@@ -601,14 +697,24 @@ impl App {
                         }
                     });
                 ui.add_space(7.);
-                ui.label(
-                    RichText::new(tr(
-                        "Steam을 완전히 종료한 뒤 진행해 주세요.",
-                        "Exit Steam completely before continuing.",
-                    ))
-                    .size(15.)
-                    .color(WHITE),
-                );
+                if prompt.pid.is_some() {
+                    let question = if remove {
+                        tr(
+                            "Steam을 종료하고 등록을 해제할까요?",
+                            "Exit Steam and remove these shortcuts?",
+                        )
+                    } else {
+                        tr(
+                            "Steam을 종료하고 게임을 등록할까요?",
+                            "Exit Steam and add the selected games?",
+                        )
+                    };
+                    ui.label(RichText::new(question).size(16.).color(WHITE));
+                    ui.checkbox(
+                        &mut prompt.restart,
+                        tr("작업 후 Steam 다시 실행", "Restart Steam afterwards"),
+                    );
+                }
                 ui.label(
                     RichText::new(if remove {
                         tr(
@@ -634,7 +740,13 @@ impl App {
                                 .corner_radius(10.),
                         )
                         .clicked();
-                    let label = if remove {
+                    let label = if prompt.pid.is_some() {
+                        if remove {
+                            tr("Steam 종료 후 해제", "Exit Steam and remove").to_owned()
+                        } else {
+                            tr("Steam 종료 후 등록", "Exit Steam and add").to_owned()
+                        }
+                    } else if remove {
                         if lang::ko() {
                             format!("{chosen}개 등록 해제")
                         } else {
@@ -660,13 +772,14 @@ impl App {
                 .inner
             });
         if result.inner.0 || result.should_close() {
-            self.confirm = false;
+            self.prompt = None;
             return;
         }
         if !result.inner.1 {
+            self.prompt = Some(prompt);
             return;
         }
-        self.confirm = false;
+        self.prompt = None;
         let games: Vec<_> = self
             .rows
             .iter()
@@ -674,20 +787,34 @@ impl App {
             .map(|r| r.game.clone())
             .collect();
         let Some(index) = self.profile else { return };
-        match steam::apply(&self.profiles[index], &games, remove) {
-            Ok(n) => {
-                self.refresh(ctx);
-                if self.notice.is_none() {
-                    self.notice = Some(Notice::Success(lang::complete(remove, chosen, n)));
-                }
-            }
-            Err(e) => {
-                self.notice = Some(Notice::Error(format!(
-                    "{} · {e:#}",
-                    tr("작업 보류", "Action blocked")
-                )))
-            }
+        if games.is_empty() {
+            return;
         }
+        let dir = self.profiles[index].clone();
+        let (tx, rx) = channel();
+        self.pending = Some(rx);
+        self.notice = Some(Notice::Info(
+            if prompt.pid.is_some() {
+                tr(
+                    "Steam 정상 종료 대기 중 · 최대 60초",
+                    "Waiting for Steam to exit · up to 60 seconds",
+                )
+            } else {
+                tr("라이브러리 변경 중", "Updating library")
+            }
+            .into(),
+        ));
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let out = client::run(
+                &client::Windows,
+                prompt,
+                std::time::Duration::from_secs(60),
+                || steam::apply(&dir, &games, remove),
+            );
+            let _ = tx.send(out);
+            ctx.request_repaint();
+        });
     }
 }
 fn steam_badge(p: &Painter, c: Pos2) {
@@ -826,6 +953,73 @@ mod gui_tests {
         }
     }
     #[test]
+    fn decline_steam_exit() {
+        for ko in [false, true] {
+            lang::TEST_LANG.set(Some(ko));
+            for remove in [false, true] {
+                let ctx = Context::default();
+                configure(&ctx);
+                let mut app = App {
+                    remove,
+                    filter: if remove { 2 } else { 0 },
+                    simulated_pid: Some(42),
+                    ..Default::default()
+                };
+                app.rows.push(Row {
+                    game: Game {
+                        title: "Example".into(),
+                        ..Default::default()
+                    },
+                    checked: true,
+                    cover: None,
+                    state: if remove { Status::Managed } else { Status::New },
+                });
+                let action = if remove {
+                    tr("등록 해제", "Remove from Steam")
+                } else {
+                    tr("Steam에 등록", "Add to Steam")
+                };
+                click(&mut app, &ctx, action);
+                assert_eq!(app.prompt, Some(client::Prompt::new(Some(42))));
+                click(
+                    &mut app,
+                    &ctx,
+                    tr("작업 후 Steam 다시 실행", "Restart Steam afterwards"),
+                );
+                assert!(!app.prompt.unwrap().restart);
+                let screen = frame(&mut app, &ctx, vec![]);
+                let approval = if remove {
+                    tr("Steam 종료 후 해제", "Exit Steam and remove")
+                } else {
+                    tr("Steam 종료 후 등록", "Exit Steam and add")
+                };
+                assert!(screen
+                    .shapes
+                    .iter()
+                    .any(|s| matches!(&s.shape,Shape::Text(t) if t.galley.text()==approval)));
+                click(&mut app, &ctx, tr("취소", "Cancel"));
+                assert!(app.prompt.is_none() && app.pending.is_none() && app.rows[0].checked);
+                click(&mut app, &ctx, action);
+                assert!(app.prompt.unwrap().restart);
+                frame(&mut app, &ctx, vec![]);
+                frame(
+                    &mut app,
+                    &ctx,
+                    vec![Event::Key {
+                        key: Key::Escape,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Modifiers::NONE,
+                    }],
+                );
+                assert!(app.prompt.is_none() && app.pending.is_none() && app.rows[0].checked);
+            }
+        }
+        lang::TEST_LANG.set(None);
+    }
+
+    #[test]
     fn views_and_cancel() {
         for korean in [true, false] {
             lang::TEST_LANG.set(Some(korean));
@@ -929,7 +1123,7 @@ mod gui_tests {
         click(&mut app, &ctx, "Beta");
         assert!(!app.rows[1].checked);
         click(&mut app, &ctx, tr("Steam에 등록", "Add to Steam"));
-        assert!(app.confirm);
+        assert!(app.prompt.is_some());
         frame(&mut app, &ctx, vec![]);
         let screen = frame(&mut app, &ctx, vec![]);
         let heading = if lang::ko() {
@@ -942,7 +1136,7 @@ mod gui_tests {
             .iter()
             .any(|s| matches!(&s.shape,Shape::Text(t) if t.galley.text()==heading)));
         click(&mut app, &ctx, tr("취소", "Cancel"));
-        assert!(!app.confirm);
+        assert!(app.prompt.is_none());
         click(&mut app, &ctx, tr("등록됨", "In Steam"));
         assert_eq!(app.filter, 2);
         click(&mut app, &ctx, tr("등록 해제 모드", "Remove shortcuts"));

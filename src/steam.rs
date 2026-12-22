@@ -1,7 +1,7 @@
 use crate::lang::tr;
 use crate::library::{self, Game, SUFFIX};
 use anyhow::{ensure, Context, Result};
-use std::{fs, io::Write, os::windows::process::CommandExt, path::Path, process::Command};
+use std::{fs, io::Write, path::Path};
 const HEAD: &[u8] = b"\0shortcuts\0";
 
 #[derive(PartialEq, Debug, Clone, Copy)]
@@ -201,24 +201,11 @@ fn make(g: &Game, launcher: &Path, id: u32) -> Result<Entry> {
     Ok(e)
 }
 fn stopped() -> Result<()> {
-    let out = Command::new(
-        std::path::PathBuf::from(
-            std::env::var_os("SystemRoot")
-                .context(tr("Windows 경로 오류", "Invalid Windows path"))?,
-        )
-        .join("System32/tasklist.exe"),
-    )
-    .args(["/FI", "IMAGENAME eq steam.exe", "/FO", "CSV", "/NH"])
-    .creation_flags(0x08000000)
-    .output()?;
     ensure!(
-        out.status.success()
-            && !String::from_utf8_lossy(&out.stdout)
-                .to_lowercase()
-                .contains("\"steam.exe\""),
+        crate::client::current()?.is_none(),
         tr(
-            "Steam 메뉴에서 Steam 종료를 선택한 후 다시 시도하세요.",
-            "Choose Exit from the Steam menu, then try again."
+            "Steam이 실행 중입니다. 다시 확인해 주세요.",
+            "Steam is running. Please confirm again."
         )
     );
     Ok(())

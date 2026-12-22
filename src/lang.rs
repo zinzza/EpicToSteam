@@ -36,11 +36,16 @@ pub fn games(n: usize) -> String {
 }
 pub fn complete(removed: bool, count: usize, images: usize) -> String {
     let total = count * 4;
-    match (ko(),removed){
-        (true,true)=>format!("{count}개 해제 완료  ·  Steam을 다시 실행하세요"),
-        (true,false)=>format!("{count}개 등록 완료  ·  이미지 {images}/{total}장 및 실행 파일 아이콘 연결  ·  Steam을 다시 실행하세요"),
-        (false,true)=>format!("{} removed  ·  Restart Steam",games(count)),
-        (false,false)=>format!("{} added  ·  {images}/{total} images and executable icons linked  ·  Restart Steam",games(count)),
+    match (ko(), removed) {
+        (true, true) => format!("{count}개 해제 완료"),
+        (true, false) => {
+            format!("{count}개 등록 완료  ·  이미지 {images}/{total}장 및 실행 파일 아이콘 연결")
+        }
+        (false, true) => format!("{} removed", games(count)),
+        (false, false) => format!(
+            "{} added  ·  {images}/{total} images and executable icons linked",
+            games(count)
+        ),
     }
 }
 #[test]
