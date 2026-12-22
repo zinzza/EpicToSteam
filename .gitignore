@@ -1,0 +1,6 @@
+/target/
+/core.py
+/__pycache__/
+*.log
+*.pdb
+/EpicToSteam.exe
