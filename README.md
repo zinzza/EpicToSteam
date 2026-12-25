@@ -6,7 +6,9 @@
 
 Add installed Epic games to Steam and play from the couch with Steam Link.
 
-[**Windows x64 다운로드 · Download**](https://github.com/zinzza/EpicToSteam/releases/latest/download/EpicToSteam.exe)　·　[릴리스 / Releases](https://github.com/zinzza/EpicToSteam/releases/latest)　·　[SHA-256](https://github.com/zinzza/EpicToSteam/releases/latest/download/SHA256SUMS.txt)
+[**Windows x64 다운로드 · Download**](https://github.com/zinzza/EpicToSteam/releases/latest/download/EpicToSteam.exe) [![최신 실행 파일 다운로드 수](https://img.shields.io/github/downloads/zinzza/EpicToSteam/latest/EpicToSteam.exe?label=Latest%20EXE)](https://github.com/zinzza/EpicToSteam/releases/latest/download/EpicToSteam.exe)
+
+[릴리스 / Releases](https://github.com/zinzza/EpicToSteam/releases/latest) [![전체 릴리스 파일 누적 다운로드 수](https://img.shields.io/github/downloads/zinzza/EpicToSteam/total?label=All%20assets)](https://github.com/zinzza/EpicToSteam/releases)　·　[SHA-256](https://github.com/zinzza/EpicToSteam/releases/latest/download/SHA256SUMS.txt)
 
 [![게임을 선택하는 EpicToSteam 데모 화면 · 15초 소개 영상 다운로드](https://github.com/zinzza/EpicToSteam/releases/download/v0.1/EpicToSteam-preview.jpg)](https://github.com/zinzza/EpicToSteam/releases/download/v0.1/EpicToSteam-15s.mp4)
 
